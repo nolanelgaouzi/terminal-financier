@@ -11,7 +11,9 @@ from app.core.context import get_cache
 from app.core.provenance import Provenance, Status, Timeliness, envelope
 
 HISTORY_NOTE = ("Yahoo refused live quotes: prices come from Yahoo's price history, at the time shown. "
-                "Yahoo does not state their delay.")
+                "Yahoo does not state their delay. Day changes are computed from its daily closes: they can differ "
+                "from live ones (FX, crypto) and are missing for a future that has changed contract.")
+REFRESHED_NOTE = "The price is more recent than the other figures: see its date."
 
 
 async def cached(key: str, ttl: float, fn: Callable[[], Awaitable[Any]]) -> tuple[Any, dict]:

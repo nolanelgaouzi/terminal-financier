@@ -38,6 +38,10 @@ s'identifie sous son vrai nom et ne contourne pas ces refus.
 
 **Si Yahoo refuse**
 - les cours viennent de l'historique de prix, relu toutes les 5 minutes au plus ;
+- une matière première dont le contrat vient de changer n'a pas de variation du jour : le prix et la clôture précédente
+  ne sont pas ceux du même contrat ;
+- une fiche déjà enregistrée reste affichée, avec la date de son prix et celle de la copie ; sans aucun cours, la valeur du
+  portefeuille affiche « — », jamais 0 ;
 - les ratios des fiches actions sont calculés sur le dernier exercice annuel, pas sur les 12 derniers mois ;
 - le screener, les calendriers Yahoo, les alertes « résultats », les fiches détaillées des ETF, une partie des fiches
   actions (description, dirigeants, actionnaires, avis d'analystes, bêta, dividendes), les multiples des sociétés
@@ -160,6 +164,9 @@ those refusals.
 
 **If Yahoo refuses**
 - prices come from the price history, re-read every 5 minutes at most;
+- a commodity whose contract has just changed has no day change: the price and the previous close belong to two contracts;
+- a page saved earlier is still shown, with the date of its price and that of the copy; without any price, the value of the
+  portfolio shows "—", never 0;
 - ratios on stock pages are computed on the last fiscal year, not the last 12 months;
 - the screener, Yahoo calendars, "earnings" alerts, detailed ETF pages, part of the stock pages (description, management,
   shareholders, analyst opinions, beta, dividends), peer multiples and the portfolio breakdown by sector and country are

@@ -7,7 +7,7 @@ from app.core.provenance import Provenance, Status, Timeliness, envelope
 from app.providers import yahoo
 from app.providers.yahoo import _num
 from app.services import instruments as ins
-from app.services.base import apply_meta, cached
+from app.services.base import REFRESHED_NOTE, apply_meta, cached
 
 REF = {r[0]: dict(zip(("symbol", "name", "issuer", "benchmark", "isin", "replication", "distribution", "domicile",
                        "url"), r)) for r in ins.ETF_REFERENCE}
@@ -61,6 +61,7 @@ def parse_fund(symbol: str, s: dict) -> dict:
         "currency": pr.get("currency"),
         "exchange": pr.get("exchangeName"),
         "price": _num(pr.get("regularMarketPrice")),
+        "market_time": _num(pr.get("regularMarketTime")),
         "change_pct": (_num(pr.get("regularMarketChangePercent")) or 0) * 100 if _num(
             pr.get("regularMarketChangePercent")) is not None else None,
         "family": fp.get("family"),
@@ -103,6 +104,9 @@ async def fund(symbol: str) -> dict:
         data["history_start"] = bars[0]["t"] if bars else None
     except Exception:
         data["price_performance"] = {}
+    from app.services.market import refresh_price
+
+    recent = await refresh_price(data, meta)
     p = Provenance(source="Yahoo Finance (fund data by Morningstar)", source_id="yahoo",
                    source_url=f"https://finance.yahoo.com/quote/{symbol}/holdings", timeliness=Timeliness.HISTORICAL,
                    currency=data["currency"],
@@ -113,6 +117,8 @@ async def fund(symbol: str) -> dict:
                         "(excludes distributions for distributing funds).")
     if not data["holdings"] and not data["sectors"]:
         p.status = Status.PARTIAL
+    if recent:
+        p.note += " " + REFRESHED_NOTE
     return envelope(data, apply_meta(p, meta))
 
 

@@ -43,6 +43,10 @@ Cas de Yahoo Finance (constaté en décembre 2026) : les historiques de cours, l
 répondent, mais l'ouverture de session (`getcrumb`) est refusée (HTTP 429) ; une nouvelle demande n'est faite que
 toutes les 5 minutes. Pendant ce temps :
 - `get_quotes` (`services/market.py`) reconstruit chaque cotation depuis l'historique (`price_source: "history"`) ;
+- `previous_close` (même fichier) donne la clôture de la veille. Les barres d'une matière première passent d'un contrat à
+  l'autre un jour après le prix : la clôture n'est gardée que si elle s'accorde avec la variation que Yahoo publie dans
+  l'historique (`change_pct`). Sinon la variation du jour reste vide partout : tableaux, briefing, alertes, photos ;
+- `refresh_price` date une fiche ancienne (`figures_as_of`) et remplace son prix si l'historique en donne un plus récent ;
 - `profile` (`services/equity.py`) renvoie une fiche partielle (`partial: true`, liste `unavailable`) ;
 - ETF, screener et calendriers Yahoo restent indisponibles.
 
@@ -59,6 +63,8 @@ donne l'origine de chaque ligne concernée.
   essai toutes les 15 minutes.
 - Si une partie secondaire manque (macro, calendrier, un flux d'actualités, un instrument), le reste est enregistré et
   la liste `missing` dit ce qui manque.
+- **Matières premières** : la photo note le contrat coté (`contract_code`). L'écart « Since » reste vide si le contrat a
+  changé depuis, ou s'il n'est pas connu (photos plus anciennes, cours tirés de l'historique).
 - **Définitif** : la base refuse toute modification d'une photo, et `Clear cache` n'y touche pas. Un jour manqué reste
   vide, il n'est jamais reconstitué.
 - **Privé** : `data/` et `*.db` sont ignorés par git, et une mise à jour (`git pull`) n'y touche pas. Le portefeuille et la

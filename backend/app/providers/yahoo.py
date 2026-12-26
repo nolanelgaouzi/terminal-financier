@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import re
 import time
 from typing import Any
 from urllib.parse import quote
@@ -164,6 +165,7 @@ def parse_chart(r: dict) -> dict:
         "instrument_type": meta.get("instrumentType"),
         "name": meta.get("longName") or meta.get("shortName"),
         "price": meta.get("regularMarketPrice"),
+        "change_pct": meta.get("regularMarketChangePercent"),
         "previous_close": meta.get("chartPreviousClose") if meta.get("range") not in ("1d",) else meta.get("previousClose"),
         "market_time": meta.get("regularMarketTime"),
         "day_high": meta.get("regularMarketDayHigh"),
@@ -188,10 +190,15 @@ QUOTE_FIELDS = [
 ]
 
 
+# The contract behind a continuous future, with its month and year: NGG27.NYM for NG=F
+CONTRACT = re.compile(r"[A-Z]+[FGHJKMNQUVXZ]\d\d\.")
+
+
 def normalize_quote(q: dict) -> dict:
     delay = q.get("exchangeDataDelayedBy")
     src = q.get("quoteSourceName") or ""
     realtime = (delay == 0 and "real time" in src.lower())
+    contract = q.get("underlyingExchangeSymbol") or ""
     return {
         "symbol": q.get("symbol"),
         "name": q.get("longName") or q.get("shortName"),
@@ -227,6 +234,7 @@ def normalize_quote(q: dict) -> dict:
         "quote_source": src,
         "realtime": realtime,
         "timezone": q.get("exchangeTimezoneName"),
+        "contract_code": contract if q.get("quoteType") == "FUTURE" and CONTRACT.match(contract) else None,
     }
 
 

@@ -47,9 +47,10 @@ export default function Security({ panel }: WidgetProps) {
           <span className="num text-xl text-fg">{px(d.price)}</span>
           <span className="text-mute text-xs">{cur}</span>
           <Pct v={d.change_pct} />
-          <span className="text-2xs text-mute">{d.exchange} · {ts(d.market_time)} {d.delay_minutes ? `· delayed ${d.delay_minutes}m` : ""} · {d.market_state}</span>
+          <span className="text-2xs text-mute">{d.exchange} · {ts(d.market_time)} {d.delay_minutes ? `· delayed ${d.delay_minutes}m` : ""}{d.market_state && ` · ${d.market_state}`}</span>
         </div>
         {d.partial && <div role="status" className="text-2xs text-warn">Partial page (Yahoo refuses company profiles). Unavailable: {d.unavailable.join(", ")}.</div>}
+        {d.figures_as_of && <div role="status" className="text-2xs text-warn">Price of {ts(d.market_time)}. The other figures come from a copy saved on {ts(d.figures_as_of)}: Yahoo does not answer.</div>}
         <div className="text-2xs text-dim">{[d.sector, d.industry, d.country].filter(Boolean).join(" · ") || d.type}</div>
       </div>
       <Tabs<Tab> tabs={[{ id: "overview", label: "DES" }, { id: "ratios", label: "Ratios" }, { id: "holders", label: "HDS" }, { id: "analysts", label: "ANR" }, { id: "insights", label: "Signals" }]}

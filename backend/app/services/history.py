@@ -31,7 +31,7 @@ CHECK_EVERY = 60  # seconds: short, so that midnight and a PC that wakes up are 
 PART_TIMEOUT = 120  # seconds left to a secondary part before the snapshot is saved without it
 MACRO_COUNTRIES = ("US", "EA", "FR")
 PRICE_FIELDS = ("symbol", "name", "price", "change", "change_pct", "change_bp", "perf", "perf_bp", "unit", "currency",
-                "market_time", "price_source")
+                "market_time", "price_source", "contract_code")
 EVENT_FIELDS = ("type", "time", "all_day", "country", "symbol", "title", "period", "timing", "eps_estimate", "prior",
                 "url")
 NEWS_FIELDS = ("title", "url", "source", "published")
@@ -197,12 +197,14 @@ async def since(day: str) -> dict:
     for p in then:
         if q := now.get(p["symbol"]):
             is_yield = p.get("unit") == "%"
+            code = p.get("contract_code")  # not in the oldest snapshots
+            comparable = p["group"] != "commodities" or (code is not None and code == q.get("contract_code"))
             data[p["symbol"]] = {"price": q["price"], "market_time": q.get("market_time"),
-                                 "change_pct": None if is_yield else perf.pct(q["price"], p["price"]),
+                                 "change_pct": perf.pct(q["price"], p["price"]) if comparable and not is_yield else None,
                                  "change_bp": (q["price"] - p["price"]) * 100 if is_yield else None}
     prov = Provenance(**market.YAHOO, timeliness=Timeliness.DELAYED, status=Status.PARTIAL if failed else Status.OK,
-                      note="Current prices, compared with those of the snapshot. Commodities are continuous futures "
-                           "contracts: a change of contract also moves the price.")
+                      note="Current prices, compared with those of the snapshot. A commodity is compared only "
+                           "when both prices are known to be those of the same futures contract.")
     if good:
         apply_meta(prov, max((m for _, m in good), key=lambda m: (m["stale"], -m["stored_at"])))
     return envelope(_tidy(data), prov, [str(f) for f in failed])

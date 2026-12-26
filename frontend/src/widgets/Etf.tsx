@@ -61,6 +61,7 @@ export default function Etf({ panel }: WidgetProps) {
               <span className="num text-fg text-sm">{px(d.price)} {d.currency}</span><Pct v={d.change_pct} />
               <button className="btn" onClick={() => setLink("A", d.symbol)}>Chart (A)</button>
             </div>
+            {d.figures_as_of && <div role="status" className="text-2xs text-warn">Price of {ts(d.market_time)}. The other figures come from a copy saved on {ts(d.figures_as_of)}: Yahoo does not answer.</div>}
             <div className="grid grid-cols-2 gap-x-6">
               <div className="kv">
                 <div>Issuer / family</div><div>{d.family ?? d.reference?.issuer ?? NA}</div>

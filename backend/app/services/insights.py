@@ -166,6 +166,8 @@ async def agenda(own: bool = True) -> dict:
 async def security(symbol: str) -> dict:
     h, _ = await market.get_history(symbol, "2y", "1d")
     change = perf.pct(h["bars"][-1]["c"], h["bars"][-2]["c"]) if len(h["bars"]) > 1 else None
+    if h.get("instrument_type") == "FUTURE":  # the last two bars can belong to two contracts
+        change = market.quote_from_history(symbol, h)["change_pct"]
     tech = technical_profile(h["bars"], change)
     row = {"symbol": symbol, "change_pct": change, "perf": perf.period_returns(h["bars"], h.get("price"))}
     if symbol in YIELDS and change is not None:

@@ -12,7 +12,7 @@ from app.core.http import UpstreamError, get_http
 from app.core.provenance import Provenance, Status, Timeliness, envelope
 from app.providers import sec, yahoo
 from app.providers.yahoo import _num
-from app.services.base import apply_meta, cached, ts_to_dt
+from app.services.base import HISTORY_NOTE, REFRESHED_NOTE, apply_meta, cached, ts_to_dt
 
 YAHOO = dict(source="Yahoo Finance", source_id="yahoo", source_url="https://finance.yahoo.com")
 
@@ -376,7 +376,8 @@ async def profile(symbol: str) -> dict:
     }
     if refusal:
         return await _partial_profile(data, fund, refusal)
-    from app.services.market import check_previous_close
+    from app.services.market import check_previous_close, refresh_price
+    recent = await refresh_price(data, meta)
     checked = await check_previous_close(data)
     data["change"], data["change_pct"] = checked["change"], checked["change_pct"]
     statement_cur = (fund or {}).get("currency") or data["financial_currency"]
@@ -388,6 +389,10 @@ async def profile(symbol: str) -> dict:
                    note="Statistics as published by Yahoo Finance (data vendors: Morningstar/S&P/LSEG). "
                         "Analyst figures are third-party consensus, not forecasts by this terminal. "
                         "ROIC & CAGR computed by the terminal from annual statements.")
+    if recent:
+        p.note = f"{REFRESHED_NOTE} {p.note}"
+        if data["price_source"] == "history":
+            p.timeliness, p.note = Timeliness.UNSPECIFIED, f"{HISTORY_NOTE} {p.note}"
     apply_meta(p, meta)
     return envelope(data, p, [f"fundamentals: {fund_err}"] if fund_err else [])
 

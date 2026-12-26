@@ -17,6 +17,7 @@ YAHOO = dict(source="Yahoo Finance", source_id="yahoo", source_url="https://fina
 QUOTE_TTL = 30
 HIST_TTL = 30 * 60
 FALLBACK_TTL = 5 * 60  # one request per symbol: ask less often than for grouped quotes
+SAME_CONTRACT = 5e-4  # futures, relative: a close further than this from Yahoo's own is that of another contract
 SAME_CLOSE = 5e-5  # relative: Yahoo rounds the closes of its history (FTSE MIB: to the unit)
 
 
@@ -45,11 +46,15 @@ async def get_quotes(symbols: list[str]) -> tuple[dict[str, dict], dict]:
             raise refusal
         return qmap, meta
     old = [s for s in qmap if s not in ok]
-    metas = [m for _, m in ok.values()] + ([meta] if old else [])
-    return qmap | {s: q for s, (q, _) in ok.items()}, {
-        "cached": all(m["cached"] for m in metas), "stale": any(m["stale"] for m in metas),
-        "stored_at": min(m["stored_at"] for m in metas), "from_history": True,
-        "error": next((m["error"] for m in metas if m["error"]), None)}
+    return qmap | {s: q for s, (q, _) in ok.items()}, _history_meta(
+        [m for _, m in ok.values()] + ([meta] if old else []))
+
+
+def _history_meta(metas: list[dict]) -> dict:
+    """What the metas of several histories say together: the oldest copy counts."""
+    return {"cached": all(m["cached"] for m in metas), "stale": any(m["stale"] for m in metas),
+            "stored_at": min(m["stored_at"] for m in metas), "from_history": True,
+            "error": next((m["error"] for m in metas if m["error"]), None)}
 
 
 async def require_quotes(groups: tuple[str, ...]) -> None:
@@ -109,24 +114,44 @@ async def _quote_from_history(symbol: str) -> tuple[dict, dict]:
     return quote_from_history(symbol, h), meta
 
 
+def previous_close(h: dict, at: int | None) -> float | None:
+    """Close of the last session before the day of ``at`` (local time of the exchange), from a daily chart (pure).
+
+    A history that stops before that day has none. Neither has a future whose contract changes: Yahoo's bars follow one
+    contract after the other, one session later than the price, so that both can belong to different ones (natural gas,
+    2026-12-24: -11.8% instead of -1.8%). Yahoo's own day change tells which close it starts from: another one, or no
+    such figure, and there is nothing to compare with.
+    """
+    tz = timezone(timedelta(seconds=h.get("utc_offset") or 0))
+    bars = h["bars"]
+
+    def day(t: int):
+        return datetime.fromtimestamp(t, tz).date()
+
+    if not at or not bars or day(h.get("market_time") or bars[-1]["t"]) < day(at):
+        return None
+    prev = next((b["c"] for b in reversed(bars) if day(b["t"]) < day(at)), None)
+    if not prev or h.get("instrument_type") != "FUTURE":
+        return prev or None
+    price, change = h.get("price"), h.get("change_pct")
+    if price is None or change is None or change <= -100:
+        return None
+    return prev if abs(price / (1 + change / 100) / prev - 1) <= SAME_CONTRACT else None
+
+
 def quote_from_history(symbol: str, h: dict) -> dict:
     """Same fields as ``yahoo.normalize_quote``, from a daily chart (pure). What a chart does not hold stays None.
 
     The day change compares the price with the close of the last session BEFORE the day of the price (local time
     of the exchange); the chart's own ``previous_close`` is the close before the requested range.
     """
-    tz = timezone(timedelta(seconds=h.get("utc_offset") or 0))
     bars = h["bars"]
     price, at = h.get("price"), h.get("market_time")
     if price is None and bars:
         price, at = bars[-1]["c"], bars[-1]["t"]
     if price is None:
         raise UpstreamError(yahoo.PID, f"no price in the history of {symbol}")
-
-    def day(t: int):
-        return datetime.fromtimestamp(t, tz).date()
-
-    prev = next((b["c"] for b in reversed(bars) if at and day(b["t"]) < day(at)), None)
+    prev = previous_close(h, at)
     return yahoo.normalize_quote({}) | {
         "symbol": symbol, "name": h.get("name"), "short_name": h.get("name"), "type": h.get("instrument_type"),
         "currency": h.get("currency"), "exchange": h.get("exchange"), "timezone": h.get("timezone"),
@@ -138,6 +163,23 @@ def quote_from_history(symbol: str, h: dict) -> dict:
     }
 
 
+async def refresh_price(data: dict, meta: dict) -> bool:
+    """Company and fund pages: when only an older copy is left (``meta``), its price must not pass for the latest one.
+    The copy is dated by ``figures_as_of``, and its price replaced if Yahoo still gives a more recent one (then True)."""
+    if not meta["stale"]:
+        return False
+    data["figures_as_of"] = meta["stored_at"]
+    try:
+        q = (await get_quotes([data["symbol"]]))[0].get(data["symbol"].upper()) or {}
+    except UpstreamError:
+        return False
+    if q.get("price") is None or (q.get("market_time") or 0) <= (data.get("market_time") or 0):
+        return False
+    data |= {k: q.get(k) for k in ("price", "change", "change_pct", "market_time", "delay_minutes", "market_state",
+                                   "price_source")}
+    return True
+
+
 async def get_history(symbol: str, range_: str = "2y", interval: str = "1d") -> tuple[dict, dict]:
     ttl = 60 if interval in ("1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h") else HIST_TTL
     return await cached(f"yc:{symbol}:{range_}:{interval}", ttl, lambda: yahoo.chart(symbol, range_, interval))
@@ -145,8 +187,8 @@ async def get_history(symbol: str, range_: str = "2y", interval: str = "1d") -> 
 
 async def _hist_safe(symbol: str) -> dict | None:
     try:
-        h, _ = await get_history(symbol, "2y", "1d")
-        return h
+        h, meta = await get_history(symbol, "2y", "1d")
+        return {**h, "meta": meta}
     except Exception:
         return None
 
@@ -162,14 +204,19 @@ async def build_rows(items: list[tuple[str, dict]]) -> tuple[list[dict], list[st
         errors.append(f"quotes: {exc}")
     hists = await asyncio.gather(*(_hist_safe(s) for s in symbols))
     rows = []
+    saved: list[dict] = []
     for (sym, extra), hist in zip(items, hists):
         q = qmap.get(sym) or {}
         bars = (hist or {}).get("bars") or []
-        price = q.get("price") if q.get("price") is not None else (hist or {}).get("price")
+        if q.get("price") is None and hist and (bars or hist.get("price")):  # last resort: the history of this table
+            q = quote_from_history(sym, hist)
+            saved.append(hist["meta"])
+        price = q.get("price")
         prev = q.get("previous_close")
         chg_pct = q.get("change_pct")
-        if chg_pct is None and price is not None and len(bars) >= 2:
-            prev = bars[-2]["c"]
+        # a future keeps the change of its quote or none: this history can still be that of the previous contract
+        if chg_pct is None and price is not None and bars and hist.get("instrument_type") != "FUTURE":
+            prev = previous_close(hist, q.get("market_time") or hist.get("market_time"))
             chg_pct = perf.pct(price, prev)
         if price is None:
             errors.append(f"{sym}: unavailable")
@@ -188,6 +235,7 @@ async def build_rows(items: list[tuple[str, dict]]) -> tuple[list[dict], list[st
             "delay_minutes": q.get("delay_minutes"),
             "realtime": q.get("realtime", False),
             "price_source": q.get("price_source"),
+            "contract_code": q.get("contract_code"),
             "exchange": q.get("exchange") or (hist or {}).get("exchange"),
             "high_52w": q.get("high_52w") or (hist or {}).get("fifty_two_week_high"),
             "low_52w": q.get("low_52w") or (hist or {}).get("fifty_two_week_low"),
@@ -198,6 +246,8 @@ async def build_rows(items: list[tuple[str, dict]]) -> tuple[list[dict], list[st
             r = rows[-1]
             r["change_bp"] = r["change"] * 100 if r["change"] is not None else None
             r["perf_bp"] = {k: perf.yield_change_bp(price, v) for k, v in r["perf"].items()}
+    if saved and not qmap:
+        qmeta = _history_meta(saved)
     return rows, errors, qmeta
 
 

@@ -88,7 +88,7 @@ export default function Portfolio({ panel }: WidgetProps) {
                 { key: "price", label: "Last", render: (r: any) => <span className="num">{px(r.price)} <span className="text-mute text-2xs">{r.quote_currency}</span></span> },
                 { key: "change_pct", label: "1D", render: (r: any) => <Pct v={r.change_pct} /> },
                 { key: "market_value_base", label: `Value ${s.base_currency}`, render: (r: any) => <span className="num">{fmt(r.market_value_base, 0)}</span> },
-                { key: "weight", label: "Wt", render: (r: any) => <span className="num">{fmt(r.weight, 1)}%</span> },
+                { key: "weight", label: "Wt", render: (r: any) => <span className="num">{pct(r.weight, 1, false)}</span> },
                 { key: "unrealized_base", label: `Unreal. ${s.base_currency}`, render: (r: any) => <span className={`num ${dirClass(r.unrealized_base)}`}>{signed(r.unrealized_base, 0)}</span> },
                 { key: "unrealized_pct", label: "Unreal. %", title: "in instrument currency", render: (r: any) => <Pct v={r.unrealized_pct} dp={1} /> },
                 { key: "realized", label: "Realised", render: (r: any) => <span className={`num ${dirClass(r.realized)}`}>{signed(r.realized, 0)}</span> },

@@ -241,17 +241,26 @@ async def valuation(pid: int) -> dict:
     realized_base = sum(r["realized"] * (fx.now(r["currency"]) or 0) for r in rows)
     dividends_base = sum(r["dividends"] * (fx.now(r["currency"]) or 0) for r in rows)
     weights = [r["weight"] / 100 for r in rows if r["open"]]
+    day = {r["symbol"]: r["day_pnl_base"] for r in rows if r["open"] and r["market_value_base"] is not None}
+    if known := [v for v in day.values() if v is not None]:
+        errors += [f"{s}: no day change - excluded from the day result" for s, v in day.items() if v is None]
     summary = {
         "base_currency": base, "market_value": total_mv, "cost": total_cost_base,
         "unrealized": total_mv - total_cost_base, "unrealized_pct": perf.pct(total_mv, total_cost_base),
         "realized": realized_base, "dividends": dividends_base,
         "total_pnl": total_mv - total_cost_base + realized_base + dividends_base,
-        "day_pnl": sum(r["day_pnl_base"] or 0 for r in rows if r["open"]),
+        "day_pnl": sum(known) if known or not open_syms else None,
         "cash": cash_base, "cash_by_currency": cash,
         "cash_tracked": any(t["type"] in ("DEPOSIT", "WITHDRAWAL") for t in txs),
         "n_positions": sum(1 for r in rows if r["open"]), "hhi": pa_hhi(weights),
         "top_weight": max(weights) * 100 if weights else None,
     }
+    for r in rows:
+        if r["open"] and r["market_value_base"] is None:
+            r["weight"] = None
+    if open_syms and all(r["market_value_base"] is None for r in rows if r["open"]):  # unknown is not zero
+        summary |= dict.fromkeys(("market_value", "cost", "unrealized", "unrealized_pct", "total_pnl", "day_pnl",
+                                  "top_weight", "hhi"))
     data = {"portfolio": port, "summary": summary, "positions": sorted(rows, key=lambda r: -(r["market_value_base"]
                                                                                             or 0)),
             "allocation": {"asset_class": group("asset_class"), "sector": group("sector"),

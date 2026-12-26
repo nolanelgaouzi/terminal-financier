@@ -45,7 +45,7 @@ function Prices({ label, rows, since }: { label: string; rows: (Quote & { zscore
             {z && <td className="num text-warn">{fmt(r.zscore, 1)}σ</td>}
             <td className="num" title={`Quoted ${ts(r.market_time)}${r.price_source === "history" ? " (Yahoo price history)" : ""}`}>{px(r.price)}</td>
             <td className="num text-fg" title={now ? `Quoted ${ts(now.market_time)}` : undefined}>{px(now?.price)}</td>
-            <td><Move v={now?.change_pct} b={r.unit === "%" ? now?.change_bp ?? null : undefined} /></td>
+            <td title={now && now.change_pct === null && now.change_bp === null ? "Not comparable: another futures contract, or a contract that is not known" : undefined}><Move v={now?.change_pct} b={r.unit === "%" ? now?.change_bp ?? null : undefined} /></td>
           </tr>
         );
       })}</tbody>

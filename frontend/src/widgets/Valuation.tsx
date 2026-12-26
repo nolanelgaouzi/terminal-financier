@@ -147,7 +147,7 @@ export default function Valuation({ panel }: WidgetProps) {
     <div className="flex flex-col h-full">
       <div className="flex items-center gap-3 px-2 h-[22px] border-b border-line text-xs">
         <span className="sym font-semibold">{symbol}</span><span className="truncate max-w-[200px]">{p?.name}</span>
-        <span className="text-mute">Price</span><span className="num">{px(price)} {qcur}</span>
+        <span className="text-mute">Price</span><span className="num">{px(price)} {qcur}{p?.figures_as_of && <span className="text-2xs text-warn"> of {ts(p.market_time)}</span>}</span>
         <span className="text-mute">DCF value</span><span className="num text-amber text-sm" data-testid="dcf-value">{px(res.perShare)}{!sameCcy && Number.isFinite(res.perShare) && ` ${fcur ?? ""}`}</span>
         {!sameCcy && toPrice !== null && Number.isFinite(res.perShare) && <span className="num text-amber text-sm" data-testid="dcf-converted">= {px(res.perShare * toPrice)} {qcur}</span>}
         <span className={`num ${(vsPrice(res.perShare) ?? 0) >= 0 ? "up" : "down"}`} data-testid="dcf-upside">{pct(vsPrice(res.perShare))}</span>
