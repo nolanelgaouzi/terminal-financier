@@ -378,8 +378,12 @@ async def profile(symbol: str) -> dict:
         return await _partial_profile(data, fund, refusal)
     from app.services.market import check_previous_close, refresh_price
     recent = await refresh_price(data, meta)
-    checked = await check_previous_close(data)
-    data["change"], data["change_pct"] = checked["change"], checked["change_pct"]
+    if not recent:  # a more recent price comes with a change already checked
+        contract = pr.get("underlyingSymbol") or ""
+        checked = await check_previous_close(data | {
+            "contract_code": contract if yahoo.CONTRACT.match(contract) else None,
+            "day_low": _g(sd, "dayLow"), "day_high": _g(sd, "dayHigh")})
+        data |= {k: checked.get(k) for k in ("change", "change_pct", "change_source")}
     statement_cur = (fund or {}).get("currency") or data["financial_currency"]
     data["fx"] = await _statement_fx(statement_cur, data["currency"])
     data["dividends"]["per_share"] = dividend_per_share(data["dividends"]["rate"], data["dividends"]["trailing_rate"],

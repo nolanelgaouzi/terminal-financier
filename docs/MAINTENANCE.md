@@ -56,7 +56,25 @@ toutes les 5 minutes. Pendant ce temps :
 - `profile` (`services/equity.py`) renvoie une fiche partielle (`partial: true`, liste `unavailable`) ;
 - ETF, screener et calendriers Yahoo restent indisponibles.
 
-Yahoo renvoie aussi `TotalRevenue` et `DilutedEPS` vides. Le chiffre d'affaires est reconstruit (`CostOfRevenue` +
+### Variation du jour hors séance
+Après une séance (nuit, week-end, jour férié), Yahoo passe à la séance suivante avant son ouverture. Il compare alors le
+prix avec la clôture du même jour : VIX à 0,00 % au lieu de −5,48 %, or à +0,13 %. `check_previous_close`
+(`services/market.py`) compare l'heure du prix avec la séance décrite par l'historique (`session`) :
+- **indices** : `fix_previous_close` recalcule la variation avec la clôture de la séance précédente ;
+- **matières premières et devises** : `session_change`. L'historique quotidien ne prouve ni le contrat, ni l'heure de la
+  clôture. La clôture que Yahoo donne pendant la séance, elle, est sûre : elle est gardée dans le cache (`ypc:SYMBOLE`,
+  avec le contrat et la séance) et sert ensuite pour ce même contrat. Si le terminal était fermé pendant la séance, la case
+  reste vide (`change_source: "withheld"`) et l'écran dit pourquoi ;
+- **devises le week-end** : Yahoo décrit encore la séance de vendredi. Sa variation est gardée si le dernier prix n'a été
+  que redaté (plus haut = plus bas = prix) ; s'il a bougé depuis, la case reste vide ;
+- **actions, ETF, cryptos** : rien n'est changé. Le 27 décembre 2026, 47 actions et ETF de 20 places étaient justes.
+
+L'historique utilisé est celui des tableaux, relu toutes les 30 minutes : aucune requête de plus à chaque actualisation.
+S'il a été lu avant la réouverture, il ne prouve rien contre une cotation plus récente, qui est donc gardée.
+Yahoo répond parfois `NOK=X` au lieu de `USDNOK=X` : `quotes` (`providers/yahoo.py`) remet le nom demandé.
+
+### Chiffre d'affaires vide chez Yahoo
+Yahoo renvoie `TotalRevenue` et `DilutedEPS` vides. Le chiffre d'affaires est reconstruit (`CostOfRevenue` +
 `GrossProfit`) ; à défaut, il vient de la SEC, comme le BPA, pour les sociétés cotées aux États-Unis. `line_sources`
 donne l'origine de chaque ligne concernée.
 

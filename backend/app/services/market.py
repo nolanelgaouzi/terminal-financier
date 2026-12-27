@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+from time import time as now
 from typing import Any
 
 from app.analytics import perf
+from app.core.context import get_cache
 from app.core.http import UpstreamError
 from app.core.provenance import Provenance, Status, Timeliness, envelope
 from app.providers import yahoo
@@ -73,22 +75,73 @@ async def require_quotes(groups: tuple[str, ...]) -> None:
 
 
 async def check_previous_close(q: dict) -> dict:
-    """Indices only: shares are not known to be affected, would cost one request each, and markets that never really
-    close (currencies, crypto, futures) have no undisputed previous close."""
-    if q.get("type") != "INDEX":
+    """The day change of a live quote must be that of the session of its price. Shares and funds are not affected and
+    would cost one request each; crypto never closes."""
+    if q.get("type") not in ("INDEX", "FUTURE", "CURRENCY") or q.get("price_source") == "history":
         return q
     h = await _hist_safe(q["symbol"])  # same copy as the monitors: usually no extra request
-    return fix_previous_close(q, h) if h else q
+    if not h:
+        return q
+    return fix_previous_close(q, h) if q["type"] == "INDEX" else session_change(q, h)
+
+
+def _same_close(a: float, b: float) -> bool:
+    return abs(a - b) <= SAME_CLOSE * abs(b)
+
+
+def _with_close(q: dict, close: float) -> dict:
+    return q | {"previous_close": close, "change": q["price"] - close, "change_pct": perf.pct(q["price"], close)}
+
+
+def _withheld(q: dict) -> dict:
+    """No day change rather than a doubtful one; the screens then say why the cell is empty."""
+    return q | {"previous_close": None, "change": None, "change_pct": None, "change_source": "withheld"}
+
+
+def session_change(q: dict, h: dict) -> dict:
+    """Day change of a live future or currency: the one Yahoo gives if it belongs to the session of the price.
+
+    Once a session is over (night, weekend, holiday), Yahoo moves on to the next one before it opens and compares the
+    price with the close of its own day: about 0%. The daily closes cannot repair that (``yahoo_change_only``). The
+    close Yahoo gave for this contract while the session was running can: it is kept in the cache at that time. Without
+    it there is no change. ``h`` can have been read up to 30 minutes before the quote, hence in an earlier session: it
+    then proves nothing against a market that has reopened.
+    """
+    price, change, at, session = q.get("price"), q.get("change"), q.get("market_time"), h.get("session")
+    if price is None or change is None or not at or not session:
+        return q
+    start, seen, seen_change = price - change, h.get("price"), h.get("change_pct")
+    # do both start from the same close? If not, Yahoo has changed session since this history was read
+    in_step = bool(seen) and seen_change is not None and seen_change > -100 and _same_close(
+        start, seen / (1 + seen_change / 100))
+    if at > session[1]:
+        # a currency during the weekend: right as long as the last price was only dated again, without another one
+        same_price = q.get("day_low") == q.get("day_high") == price
+        return _withheld(q) if in_step and (h.get("market_time") or 0) > session[1] and not same_price else q
+    key, contract = f"ypc:{q['symbol']}", q.get("contract_code")
+    named = contract is not None or q.get("type") != "FUTURE"
+    known = (get_cache().peek(key) or [None])[0] if named else None
+    running = session[0] <= at and now() <= session[1]
+    if not running and known and known["contract"] == contract and known["session"][0] <= at <= known["session"][1]:
+        return q if _same_close(start, known["close"]) else _with_close(q, known["close"])
+    if running or (session[0] <= at and in_step):
+        close = {"contract": contract, "session": session, "close": start}
+        if named and known != close:
+            get_cache().put(key, close)
+        return q
+    return _withheld(q)
 
 
 def fix_previous_close(q: dict, h: dict) -> dict:
     """Day change of a quote that starts from the session BEFORE the last one, computed again from the last (pure).
 
-    Yahoo does this for some indices (Euro Stoxx 50, STOXX 600): their change covers two sessions. What counts is the
-    close the change really starts from (price - change): the "previous close" field can be old while the change is
-    right (Hang Seng, ASX 200). Sessions are the bars of the history, dated in the exchange's local time, so weekends
-    and holidays need no calendar. In doubt the quote is returned as is: history without the day of the price, unknown
-    time zone, or price equal to the last close (time stamp refreshed on a holiday, without a new session).
+    Yahoo does this for some indices (Euro Stoxx 50, STOXX 600): their change covers two sessions. For others (VIX) it
+    moves on to the next session before it opens: the change then starts from the close of the price's own day, 0%.
+    What counts is the close the change really starts from (price - change): the "previous close" field can be old while
+    the change is right (Hang Seng, ASX 200). Sessions are the bars of the history, dated in the exchange's local time,
+    so weekends and holidays need no calendar. In doubt the quote is returned as is: history without the day of the
+    price, unknown time zone, or price equal to the last close (time stamp refreshed on a holiday, without a new
+    session). A price older than the session of the history leaves no doubt: this history was read after it.
     """
     price, change, at, offset = q.get("price"), q.get("change"), q.get("market_time"), h.get("utc_offset")
     if price is None or change is None or at is None or offset is None:
@@ -96,18 +149,21 @@ def fix_previous_close(q: dict, h: dict) -> dict:
     tz = timezone(timedelta(seconds=offset))
     closes = {datetime.fromtimestamp(b["t"], tz).date(): b["c"] for b in h["bars"]}
     today = datetime.fromtimestamp(at, tz).date()
-    past = sorted(d for d in closes if d < today)[-2:]
-    if today not in closes or len(past) < 2:
+    over = bool(h.get("session")) and at < h["session"][0]
+    if today not in closes and not over:
         return q
-    before_last, last = (closes[d] for d in past)
-
-    def same(a: float, b: float) -> bool:
-        return abs(a - b) <= SAME_CLOSE * abs(b)
-
+    before_last, last = ([None, None] + [closes[d] for d in sorted(closes) if d < today])[-2:]
+    if last is not None and _same_close(price, last):
+        if today in closes:
+            return q
+        before_last, last = None, before_last  # no session that day: the price is the last close itself
+    if last is None:
+        return _withheld(q) if over else q
     start = price - change
-    if same(start, last) or not same(start, before_last) or same(price, last):
+    if _same_close(start, last) or not (over or any(
+            c is not None and _same_close(start, c) for c in (before_last, closes.get(today)))):
         return q
-    return q | {"previous_close": last, "change": price - last, "change_pct": perf.pct(price, last)}
+    return _with_close(q, last)
 
 
 async def _quote_from_history(symbol: str) -> tuple[dict, dict]:
@@ -205,7 +261,7 @@ async def refresh_price(data: dict, meta: dict) -> bool:
     if q.get("price") is None or (q.get("market_time") or 0) <= (data.get("market_time") or 0):
         return False
     data |= {k: q.get(k) for k in ("price", "change", "change_pct", "market_time", "delay_minutes", "market_state",
-                                   "price_source")}
+                                   "price_source", "change_source")}
     return True
 
 

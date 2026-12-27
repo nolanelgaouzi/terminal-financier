@@ -13,14 +13,19 @@ export function PriceHistoryNote({ p }: { p?: Provenance }) {
 
 interface Changed { change_pct?: unknown; change_source?: string | null }
 
-/** Where the day change of a currency or a commodity comes from while live quotes are refused, for a tooltip. */
-export const changeOrigin = (r: Changed) => r.change_source !== "yahoo" ? undefined
+const NO_SURE_CHANGE = "Empty day change: this price is not from the session Yahoo now describes, and no earlier close is certain (for a commodity: of the same contract)";
+
+/** Where the day change comes from while live quotes are refused, or why it is left empty, for a tooltip. */
+export const changeOrigin = (r: Changed) => r.change_source === "withheld" ? NO_SURE_CHANGE : r.change_source !== "yahoo" ? undefined
   : isNum(r.change_pct) ? "Day change published by Yahoo in its price history" : "Yahoo publishes no day change that matches this price";
 
-/** Visible line under rows whose day change can only be the one Yahoo publishes. */
+/** Visible lines under rows whose day change can only be the one Yahoo publishes, or is left empty. */
 export function YahooChangeNote({ rows }: { rows: Changed[] }) {
-  if (!rows.some((r) => r.change_source === "yahoo")) return null;
-  return <div className="px-2 text-2xs text-warn border-t border-line">Day change of currencies and commodities: published by Yahoo, empty when it does not match the price shown</div>;
+  const has = (source: string) => rows.some((r) => r.change_source === source);
+  return <>
+    {has("yahoo") && <div className="px-2 text-2xs text-warn border-t border-line">Day change of currencies and commodities: published by Yahoo, empty when it does not match the price shown</div>}
+    {has("withheld") && <div className="px-2 text-2xs text-warn border-t border-line" title={NO_SURE_CHANGE}>Empty day change: no sure previous close for this price (other session or other contract)</div>}
+  </>;
 }
 
 /** Compact provenance indicator: status dot + source + freshness. Full details on hover. */

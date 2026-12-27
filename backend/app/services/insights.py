@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from app.analytics import briefing as rules
 from app.analytics import perf
+from app.core.http import UpstreamError
 from app.core.provenance import Provenance, Status, Timeliness, envelope
 from app.services import instruments as ins
 from app.services import market
@@ -168,15 +169,21 @@ async def agenda(own: bool = True) -> dict:
 
 async def security(symbol: str) -> dict:
     h, _ = await market.get_history(symbol, "2y", "1d")
-    change = perf.pct(h["bars"][-1]["c"], h["bars"][-2]["c"]) if len(h["bars"]) > 1 else None
-    future, by_yahoo = h.get("instrument_type") == "FUTURE", market.yahoo_change_only(symbol, h)
-    if future or by_yahoo:  # the last two bars can belong to two contracts, or give a false change (currencies)
-        change = market.quote_from_history(symbol, h)["change_pct"]
+    change, source = perf.pct(h["bars"][-1]["c"], h["bars"][-2]["c"]) if len(h["bars"]) > 1 else None, None
+    future = h.get("instrument_type") == "FUTURE"
+    q = {}
+    if h.get("instrument_type") == "INDEX" or future or market.yahoo_change_only(symbol, h):
+        # the change of the tables: the last two bars can belong to two contracts, or give a false one (currencies)
+        try:
+            q = (await market.get_quotes([symbol]))[0][symbol]
+        except (UpstreamError, KeyError):
+            q = market.quote_from_history(symbol, h)
+        change, source = q["change_pct"], q.get("change_source")
     tech = technical_profile(h["bars"], change)
     row = {"symbol": symbol, "change_pct": change, "perf": perf.period_returns(h["bars"], h.get("price")),
-           "change_source": "yahoo" if by_yahoo else None, "kind": "future" if future else None}
+           "change_source": source, "kind": "future" if future else None}
     if symbol in YIELDS and change is not None:
-        row["change_bp"] = (h["bars"][-1]["c"] - h["bars"][-2]["c"]) * 100
+        row["change_bp"] = (q["change"] if q else h["bars"][-1]["c"] - h["bars"][-2]["c"]) * 100
         row["perf_bp"] = {k: perf.yield_change_bp(h["bars"][-1]["c"], v) for k, v in row["perf"].items()}
     st = statements_for(h.get("name") or symbol, row, tech)
     try:

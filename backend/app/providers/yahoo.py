@@ -246,7 +246,10 @@ async def quotes(symbols: list[str]) -> list[dict]:
     for i in range(0, len(symbols), 50):
         chunk = symbols[i : i + 50]
         data = await _get_json(f"{Q1}/v7/finance/quote", {"symbols": ",".join(chunk)}, crumb=True)
-        out += [normalize_quote(q) for q in (data.get("quoteResponse") or {}).get("result", [])]
+        for q in (data.get("quoteResponse") or {}).get("result", []):
+            q, full = normalize_quote(q), f"USD{q.get('symbol')}"
+            # Yahoo sometimes answers USDNOK=X under its short name, NOK=X
+            out.append(q | {"symbol": full} if full in chunk and q["symbol"] not in chunk else q)
     return out
 
 

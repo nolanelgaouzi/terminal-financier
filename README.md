@@ -50,6 +50,10 @@ s'identifie sous son vrai nom et ne contourne pas ces refus.
   ordinaires ne correspond pas au cours de l'ADR.
 
 **Dans tous les cas**
+- **Variation du jour hors séance** (nuit, week-end, jour férié) : Yahoo passe parfois à la séance suivante avant son
+  ouverture, et sa variation tombe alors près de 0 %. Pour les indices, le terminal la recalcule avec la clôture de la
+  séance précédente. Pour les matières premières et les devises, il reprend la clôture que Yahoo a donnée pendant la séance,
+  pour le même contrat. S'il était fermé à ce moment-là, la case reste vide et l'écran dit pourquoi.
 - **Chiffre d'affaires des états financiers** : Yahoo le renvoie vide. Il est recalculé (coût des ventes + marge brute) ou
   pris à la SEC pour les sociétés américaines qui n'ont pas ces lignes, comme les banques. L'origine est indiquée par †.
 - **Bénéfice par action des états financiers** : vient de la SEC pour les sociétés américaines (parfois absent) ;
@@ -176,6 +180,10 @@ those refusals.
   does not match the ADR price.
 
 **In all cases**
+- **Day change outside trading hours** (nights, weekends, holidays): Yahoo sometimes moves on to the next session before it
+  opens, and its change then falls to about 0%. For indices, the terminal computes it again from the close of the previous
+  session. For commodities and currencies, it uses the close Yahoo gave during the session, for the same contract. If the
+  terminal was not running then, the cell stays empty and the screen says why.
 - **Revenue in financial statements**: Yahoo returns it empty. It is rebuilt (cost of revenue + gross profit), or taken
   from the SEC for US companies without those lines, such as banks. The origin is marked with †.
 - **Earnings per share in financial statements** come from the SEC for US companies (sometimes missing); unavailable for
