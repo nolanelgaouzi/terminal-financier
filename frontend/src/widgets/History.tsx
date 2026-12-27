@@ -4,6 +4,7 @@ import { useApi, useEnv } from "@/lib/hooks";
 import { useReportProv } from "@/components/shell/Panel";
 import { ErrorState, Loading } from "@/components/ui/States";
 import { Move } from "@/components/ui/Num";
+import { changeOrigin } from "@/components/ui/SourceBadge";
 import { Seg } from "@/components/ui/Tabs";
 import { dirClass, fmt, px, signed, ts } from "@/lib/format";
 import { Statements, type Statement } from "./Briefing";
@@ -11,7 +12,7 @@ import { periodLabel } from "./Macro";
 
 interface Day { day: string; state: "saved" | "missed" | "waiting"; taken_at?: string; missing?: number }
 interface Overview { days: Day[]; problem: string | null; next_try: string | null }
-interface Quote { symbol: string; name: string; price: number; change_pct?: number; change_bp?: number; unit?: string; market_time?: number; price_source?: string }
+interface Quote { symbol: string; name: string; price: number; change_pct?: number; change_bp?: number; unit?: string; market_time?: number; price_source?: string; change_source?: string }
 interface Figure { id: string; name: string; unit: string; frequency: string; source: string; polarity: number; date: string; value: number; previous: number | null; change: number | null; stale: boolean }
 interface Snapshot {
   day: string; taken_at: string; missing: string[];
@@ -41,7 +42,7 @@ function Prices({ label, rows, since }: { label: string; rows: (Quote & { zscore
         return (
           <tr key={r.symbol}>
             <td className="l">{r.name}</td>
-            <td><Move v={r.change_pct} b={r.unit === "%" ? r.change_bp ?? null : undefined} /></td>
+            <td title={changeOrigin(r)}><Move v={r.change_pct} b={r.unit === "%" ? r.change_bp ?? null : undefined} /></td>
             {z && <td className="num text-warn">{fmt(r.zscore, 1)}σ</td>}
             <td className="num" title={`Quoted ${ts(r.market_time)}${r.price_source === "history" ? " (Yahoo price history)" : ""}`}>{px(r.price)}</td>
             <td className="num text-fg" title={now ? `Quoted ${ts(now.market_time)}` : undefined}>{px(now?.price)}</td>

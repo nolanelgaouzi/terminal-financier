@@ -5,6 +5,7 @@ import type { MonitorRow } from "@/lib/types";
 import { useReportProv } from "@/components/shell/Panel";
 import { DataTable, type Col } from "@/components/ui/DataTable";
 import { Move, Px, Chg } from "@/components/ui/Num";
+import { changeOrigin, YahooChangeNote } from "@/components/ui/SourceBadge";
 import { Spark } from "@/components/ui/Spark";
 import { ErrorState, Loading } from "@/components/ui/States";
 import { Seg } from "@/components/ui/Tabs";
@@ -37,7 +38,7 @@ export default function Monitor({ panel }: WidgetProps) {
       { key: "price", label: group === "us_yields" ? "Yield" : "Last", render: (r) => <Px v={r.price} /> },
       { key: "change", label: "Net", render: (r) => <Chg v={r.change} dp={group === "fx" ? 4 : 2} /> },
       { key: "change_pct", label: group === "us_yields" ? "1D" : "1D%", value: (r) => (r.change_bp === undefined ? r.change_pct : r.change_bp),
-        render: (r) => <Move v={r.change_pct} b={r.change_bp} /> },
+        render: (r) => <span title={changeOrigin(r)}><Move v={r.change_pct} b={r.change_bp} /></span> },
       ...["1W", "1M", "YTD", "1Y"].map(perfCol),
       { key: "spark", label: "3M", render: (r) => <Spark data={r.spark} /> },
     ];
@@ -52,7 +53,7 @@ export default function Monitor({ panel }: WidgetProps) {
     <div className="flex flex-col h-full">
       <div className="toolbar">
         <Seg opts={GROUPS} value={group as never} onChange={(g) => setCfg(panel.i, { group: g })} />
-        {q.data && group === "commodities" && <span className="text-2xs text-warn ml-1">* futures, front month</span>}
+        {q.data && group === "commodities" && <span className="text-2xs text-warn ml-1">* futures, front month · 1W, 1M, YTD and 1Y mix successive contracts</span>}
         {q.data && group === "indices" && <span className="text-2xs text-mute ml-1">* see note (hover)</span>}
       </div>
       <div className="flex-1 overflow-auto">
@@ -61,6 +62,7 @@ export default function Monitor({ panel }: WidgetProps) {
             group={(r) => (r.region as string) ?? (r.group as string)} />
         )}
       </div>
+      <YahooChangeNote rows={q.data?.data ?? []} />
       {q.data && <div className="px-1 text-[9.5px] text-mute border-t border-line truncate" title={q.data.provenance.note ?? ""}>
         Click a row to chart it (link group C). Vol 1Y avg: {fmt((q.data.data.reduce((s, r) => s + (r.vol_1y ?? 0), 0) / Math.max(1, q.data.data.length)), 1)}% · {q.data.provenance.note}
       </div>}

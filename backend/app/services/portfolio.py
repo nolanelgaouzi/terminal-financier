@@ -213,7 +213,7 @@ async def valuation(pid: int) -> dict:
                                              "n/a" if typ in ("CRYPTOCURRENCY", "FUTURE", "CURRENCY") else None),
             "country": prof.get("country") or ("Diversified (fund)" if typ in ("ETF", "MUTUALFUND") else None),
             "delay_minutes": q.get("delay_minutes"), "market_time": q.get("market_time"),
-            "price_source": q.get("price_source"),
+            "price_source": q.get("price_source"), "change_source": q.get("change_source"),
             "day_pnl_base": (mv_base * (q.get("change_pct") or 0) / (100 + (q.get("change_pct") or 0)))
             if mv_base is not None and q.get("change_pct") is not None else None,
             "open": p.quantity > 0,

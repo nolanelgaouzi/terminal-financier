@@ -1,5 +1,5 @@
 import type { Provenance } from "@/lib/types";
-import { ago, ts } from "@/lib/format";
+import { ago, isNum, ts } from "@/lib/format";
 
 const TL: Record<string, string> = {
   realtime: "REAL-TIME", delayed: "DELAYED", unspecified: "DELAY NOT STATED", eod: "END OF DAY", historical: "HISTORICAL", reference: "REFERENCE",
@@ -9,6 +9,18 @@ const TL: Record<string, string> = {
 export function PriceHistoryNote({ p }: { p?: Provenance }) {
   if (p?.timeliness !== "unspecified") return null;
   return <div className="px-2 text-2xs text-warn border-t border-line" title={p.note ?? ""}>Prices from Yahoo's price history (live quotes refused) · delay not stated by Yahoo</div>;
+}
+
+interface Changed { change_pct?: unknown; change_source?: string | null }
+
+/** Where the day change of a currency or a commodity comes from while live quotes are refused, for a tooltip. */
+export const changeOrigin = (r: Changed) => r.change_source !== "yahoo" ? undefined
+  : isNum(r.change_pct) ? "Day change published by Yahoo in its price history" : "Yahoo publishes no day change that matches this price";
+
+/** Visible line under rows whose day change can only be the one Yahoo publishes. */
+export function YahooChangeNote({ rows }: { rows: Changed[] }) {
+  if (!rows.some((r) => r.change_source === "yahoo")) return null;
+  return <div className="px-2 text-2xs text-warn border-t border-line">Day change of currencies and commodities: published by Yahoo, empty when it does not match the price shown</div>;
 }
 
 /** Compact provenance indicator: status dot + source + freshness. Full details on hover. */

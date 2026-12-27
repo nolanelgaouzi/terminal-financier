@@ -3,6 +3,7 @@ import { useEnv } from "@/lib/hooks";
 import { useReportProv } from "@/components/shell/Panel";
 import { ErrorState, Loading } from "@/components/ui/States";
 import { Move, Pct } from "@/components/ui/Num";
+import { changeOrigin, YahooChangeNote } from "@/components/ui/SourceBadge";
 import { fmt, ts } from "@/lib/format";
 import { useTerminal } from "@/state/store";
 
@@ -53,7 +54,7 @@ export default function Briefing(_: WidgetProps) {
           <button key={m.symbol} className="flex w-full items-center gap-2 hover:bg-head" onClick={() => setLink("C", m.symbol)}>
             <span className="text-2xs text-mute w-[60px] uppercase text-left">{m.g.replace("_", " ")}</span>
             <span className="flex-1 text-left truncate">{m.name}</span>
-            <Pct v={m.change_pct} />
+            <span title={changeOrigin(m)}><Pct v={m.change_pct} /></span>
           </button>
         ))}
       </div>
@@ -64,6 +65,7 @@ export default function Briefing(_: WidgetProps) {
           <div key={u.symbol} className="flex gap-2"><span className="flex-1 truncate">{u.name}</span><Move v={u.change_pct} b={u.group === "us_yields" ? u.change_bp : undefined} /><span className="num text-warn w-[48px] text-right">{fmt(u.zscore, 1)}σ</span></div>
         ))}
       </div>
+      <YahooChangeNote rows={Object.values(d.sections).flat()} />
       <div className="disclaimer">{d.disclaimer}</div>
     </div>
   );

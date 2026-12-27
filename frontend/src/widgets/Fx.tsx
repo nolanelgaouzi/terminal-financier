@@ -2,12 +2,13 @@ import type { WidgetProps } from "./registry";
 import { useEnv } from "@/lib/hooks";
 import { useReportProv } from "@/components/shell/Panel";
 import { ErrorState, Loading } from "@/components/ui/States";
+import { YahooChangeNote } from "@/components/ui/SourceBadge";
 import { heat, px, pct } from "@/lib/format";
 import { useTerminal } from "@/state/store";
 import { useState } from "react";
 import { Seg } from "@/components/ui/Tabs";
 
-interface Matrix { currencies: string[]; matrix: Record<string, Record<string, number>>; change_pct: Record<string, Record<string, number>> }
+interface Matrix { currencies: string[]; matrix: Record<string, Record<string, number>>; change_pct: Record<string, Record<string, number | null>>; change_source?: string | null }
 
 export default function Fx(_: WidgetProps) {
   const q = useEnv<Matrix>("/api/market/fx/matrix", { refresh: 60_000 });
@@ -35,6 +36,7 @@ export default function Fx(_: WidgetProps) {
           ))}</tbody>
         </table>
       </div>
+      <YahooChangeNote rows={[d]} />
     </div>
   );
 }

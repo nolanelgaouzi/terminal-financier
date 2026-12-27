@@ -37,14 +37,15 @@ def evaluate_price(kind: str, params: dict, quote: dict) -> tuple[bool, float | 
     sym = quote.get("symbol")
     if quote.get("price_source") == "history":
         sym = f"{sym} (price history)"
+    by = " (published by Yahoo)" if quote.get("change_source") == "yahoo" else ""
     if kind == "price_above" and price is not None:
         return price >= params["level"], price, f"{sym} at {price:,.4g} >= {params['level']:,.4g}"
     if kind == "price_below" and price is not None:
         return price <= params["level"], price, f"{sym} at {price:,.4g} <= {params['level']:,.4g}"
     if kind == "change_above" and chg is not None:
-        return chg >= params["pct"], chg, f"{sym} {chg:+.2f}% today (threshold {params['pct']:+.2f}%)"
+        return chg >= params["pct"], chg, f"{sym} {chg:+.2f}%{by} today (threshold {params['pct']:+.2f}%)"
     if kind == "change_below" and chg is not None:
-        return chg <= params["pct"], chg, f"{sym} {chg:+.2f}% today (threshold {params['pct']:+.2f}%)"
+        return chg <= params["pct"], chg, f"{sym} {chg:+.2f}%{by} today (threshold {params['pct']:+.2f}%)"
     return False, None, ""
 
 

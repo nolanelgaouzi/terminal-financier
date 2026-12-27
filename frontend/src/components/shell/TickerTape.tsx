@@ -2,6 +2,7 @@ import { useEnv } from "@/lib/hooks";
 import type { MonitorRow } from "@/lib/types";
 import { px } from "@/lib/format";
 import { Move } from "@/components/ui/Num";
+import { changeOrigin } from "@/components/ui/SourceBadge";
 import { useTerminal } from "@/state/store";
 
 const SHORT: Record<string, string> = {
@@ -30,7 +31,7 @@ export function TickerTape() {
   }
   const items = rows.map((r) => (
     <button key={r.symbol} className="flex items-center gap-1.5 px-3 border-r border-line hover:bg-head h-full" onClick={() => setLink("C", r.symbol)}
-      title={`${r.name} — ${r.delay_minutes ? `delayed ${r.delay_minutes} min` : r.price_source === "history" ? "from price history, delay not stated" : "delayed / EOD"} — click to load in link group C`}>
+      title={`${r.name} — ${r.delay_minutes ? `delayed ${r.delay_minutes} min` : r.price_source === "history" ? "from price history, delay not stated" : "delayed / EOD"}${changeOrigin(r) ? ` · ${changeOrigin(r)}` : ""} — click to load in link group C`}>
       <span className="text-amber font-medium text-xs">{SHORT[r.symbol] ?? (r.name.length > 12 ? r.symbol.replace("=X", "").replace("=F", "") : r.name)}</span>
       <span className="num text-xs">{px(r.price)}</span>
       <Move v={r.change_pct} b={r.change_bp} className="text-xs" />

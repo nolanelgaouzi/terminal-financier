@@ -19,6 +19,7 @@ HIST_TTL = 30 * 60
 FALLBACK_TTL = 5 * 60  # one request per symbol: ask less often than for grouped quotes
 SAME_CONTRACT = 5e-4  # futures, relative: a close further than this from Yahoo's own is that of another contract
 SAME_CLOSE = 5e-5  # relative: Yahoo rounds the closes of its history (FTSE MIB: to the unit)
+COMMODITIES = {s for s, *_ in ins.COMMODITIES}
 
 
 async def get_quotes(symbols: list[str]) -> tuple[dict[str, dict], dict]:
@@ -139,11 +140,33 @@ def previous_close(h: dict, at: int | None) -> float | None:
     return prev if abs(price / (1 + change / 100) / prev - 1) <= SAME_CONTRACT else None
 
 
+def yahoo_change_only(symbol: str, h: dict | None) -> bool:
+    """Currencies and commodities: their daily closes give a false day change. Those of a currency are not
+    taken at the hour Yahoo starts from (USD/CNY: -0.51% instead of +0.03%), those of a commodity can belong to another
+    contract."""
+    return symbol in COMMODITIES or (h or {}).get("instrument_type") == "CURRENCY"
+
+
+def published_change(h: dict) -> float | None:
+    """Day change that Yahoo publishes in a daily chart, only if it is that of the price of this chart (pure).
+
+    It is when the time of the price lies within the session the chart describes. Before it, Yahoo has already moved on
+    to the next session and compares the price with itself (a weekend: about 0%); after it, the change covers two
+    sessions.
+    """
+    at, session, change = h.get("market_time"), h.get("session"), h.get("change_pct")
+    if h.get("price") is None or not at or not session or change is None or not change > -100:
+        return None
+    return change if session[0] <= at <= session[1] else None
+
+
 def quote_from_history(symbol: str, h: dict) -> dict:
     """Same fields as ``yahoo.normalize_quote``, from a daily chart (pure). What a chart does not hold stays None.
 
     The day change compares the price with the close of the last session BEFORE the day of the price (local time
-    of the exchange); the chart's own ``previous_close`` is the close before the requested range.
+    of the exchange); the chart's own ``previous_close`` is the close before the requested range. Currencies and
+    commodities have the change Yahoo publishes, or none (``change_source`` = "yahoo"): their previous close follows
+    from it.
     """
     bars = h["bars"]
     price, at = h.get("price"), h.get("market_time")
@@ -151,12 +174,18 @@ def quote_from_history(symbol: str, h: dict) -> dict:
         price, at = bars[-1]["c"], bars[-1]["t"]
     if price is None:
         raise UpstreamError(yahoo.PID, f"no price in the history of {symbol}")
-    prev = previous_close(h, at)
+    if by_yahoo := yahoo_change_only(symbol, h):
+        change_pct = published_change(h)
+        prev = price / (1 + change_pct / 100) if change_pct is not None else None
+    else:
+        prev = previous_close(h, at)
+        change_pct = perf.pct(price, prev) if prev else None
     return yahoo.normalize_quote({}) | {
         "symbol": symbol, "name": h.get("name"), "short_name": h.get("name"), "type": h.get("instrument_type"),
         "currency": h.get("currency"), "exchange": h.get("exchange"), "timezone": h.get("timezone"),
         "price": price, "market_time": at, "previous_close": prev,
-        "change": price - prev if prev else None, "change_pct": perf.pct(price, prev) if prev else None,
+        "change": price - prev if prev else None, "change_pct": change_pct,
+        "change_source": "yahoo" if by_yahoo else None,
         "day_high": h.get("day_high"), "day_low": h.get("day_low"),
         "high_52w": h.get("fifty_two_week_high"), "low_52w": h.get("fifty_two_week_low"),
         "price_source": "history",
@@ -214,8 +243,10 @@ async def build_rows(items: list[tuple[str, dict]]) -> tuple[list[dict], list[st
         price = q.get("price")
         prev = q.get("previous_close")
         chg_pct = q.get("change_pct")
-        # a future keeps the change of its quote or none: this history can still be that of the previous contract
-        if chg_pct is None and price is not None and bars and hist.get("instrument_type") != "FUTURE":
+        # a future keeps the change of its quote or none: this history can still be that of the previous contract.
+        # So does a currency: its closes give another change than Yahoo's
+        if (chg_pct is None and price is not None and bars and hist.get("instrument_type") != "FUTURE"
+                and not yahoo_change_only(sym, hist)):
             prev = previous_close(hist, q.get("market_time") or hist.get("market_time"))
             chg_pct = perf.pct(price, prev)
         if price is None:
@@ -235,6 +266,7 @@ async def build_rows(items: list[tuple[str, dict]]) -> tuple[list[dict], list[st
             "delay_minutes": q.get("delay_minutes"),
             "realtime": q.get("realtime", False),
             "price_source": q.get("price_source"),
+            "change_source": q.get("change_source"),
             "contract_code": q.get("contract_code"),
             "exchange": q.get("exchange") or (hist or {}).get("exchange"),
             "high_52w": q.get("high_52w") or (hist or {}).get("fifty_two_week_high"),
@@ -286,6 +318,7 @@ async def monitor(group: str) -> dict:
     note = None
     if group == "commodities":
         note = ("Front-month FUTURES prices (continuous contract, rolls at expiry) - not spot. "
+                "1W, 1M, YTD and 1Y mix successive contracts: each change of contract moves them too. "
                 "Units per row. Delayed per exchange rules.")
     if group == "us_yields":
         note = "CBOE yield indices on US Treasuries, in percent."
@@ -401,20 +434,26 @@ async def fx_matrix() -> dict:
     pairs = {c: f"USD{c}=X" for c in ins.FX_MAJORS if c != "USD"}
     qmap, meta = await get_quotes(list(pairs.values()))
     per_usd: dict[str, float] = {"USD": 1.0}  # units of currency per 1 USD
-    chg: dict[str, float] = {"USD": 0.0}
+    chg: dict[str, float | None] = {"USD": 0.0}
     for c, s in pairs.items():
         q = qmap.get(s) or {}
         if q.get("price"):
             per_usd[c] = q["price"]
-            chg[c] = q.get("change_pct") or 0.0
+            chg[c] = q.get("change_pct")  # None: unknown, not zero
     ccys = [c for c in ins.FX_MAJORS if c in per_usd]
     matrix = {a: {b: per_usd[b] / per_usd[a] for b in ccys} for a in ccys}
     # % change of 1 unit of A in B ~ (1+chg_B)/(1+chg_A) - 1
-    chg_m = {a: {b: ((1 + chg[b] / 100) / (1 + chg[a] / 100) - 1) * 100 for b in ccys} for a in ccys}
+    def cross(a: str, b: str) -> float | None:
+        if a == b:
+            return 0.0
+        return None if chg[a] is None or chg[b] is None else ((1 + chg[b] / 100) / (1 + chg[a] / 100) - 1) * 100
+
+    chg_m = {a: {b: cross(a, b) for b in ccys} for a in ccys}
     p = Provenance(**YAHOO, timeliness=Timeliness.DELAYED,
                    note="Cross rates triangulated from USD pairs: row currency 1 unit = value in column currency.")
     apply_meta(p, meta)
-    return envelope({"currencies": ccys, "matrix": matrix, "change_pct": chg_m}, p)
+    source = next((q["change_source"] for q in qmap.values() if q.get("change_source")), None)
+    return envelope({"currencies": ccys, "matrix": matrix, "change_pct": chg_m, "change_source": source}, p)
 
 
 async def commodity_spot() -> dict:

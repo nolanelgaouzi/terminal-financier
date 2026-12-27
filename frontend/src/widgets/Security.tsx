@@ -5,7 +5,7 @@ import { useReportProv } from "@/components/shell/Panel";
 import { ErrorState, Loading } from "@/components/ui/States";
 import { Tabs } from "@/components/ui/Tabs";
 import { Pct } from "@/components/ui/Num";
-import { PriceHistoryNote } from "@/components/ui/SourceBadge";
+import { changeOrigin, PriceHistoryNote, YahooChangeNote } from "@/components/ui/SourceBadge";
 import { big, fmt, pct, px, ts, NA } from "@/lib/format";
 import { enc } from "@/lib/api";
 import type { ReactNode } from "react";
@@ -46,7 +46,7 @@ export default function Security({ panel }: WidgetProps) {
         <div className="flex items-baseline gap-3">
           <span className="num text-xl text-fg">{px(d.price)}</span>
           <span className="text-mute text-xs">{cur}</span>
-          <Pct v={d.change_pct} />
+          <span title={changeOrigin(d)}><Pct v={d.change_pct} /></span>
           <span className="text-2xs text-mute">{d.exchange} · {ts(d.market_time)} {d.delay_minutes ? `· delayed ${d.delay_minutes}m` : ""}{d.market_state && ` · ${d.market_state}`}</span>
         </div>
         {d.partial && <div role="status" className="text-2xs text-warn">Partial page (Yahoo refuses company profiles). Unavailable: {d.unavailable.join(", ")}.</div>}
@@ -142,6 +142,7 @@ export default function Security({ panel }: WidgetProps) {
           </>
         ) : <ErrorState error={ins.error} />)}
       </div>
+      <YahooChangeNote rows={[d]} />
       <PriceHistoryNote p={q.data?.provenance} />
     </div>
   );

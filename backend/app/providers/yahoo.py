@@ -156,6 +156,8 @@ def parse_chart(r: dict) -> dict:
         {"t": int(v["date"]), "amount": v["amount"]}
         for v in ((r.get("events") or {}).get("dividends") or {}).values()
     ]
+    period = (meta.get("currentTradingPeriod") or {}).get("regular") or {}
+    session = [period.get("start"), period.get("end")]
     return {
         "symbol": meta.get("symbol"),
         "currency": meta.get("currency"),
@@ -166,6 +168,7 @@ def parse_chart(r: dict) -> dict:
         "name": meta.get("longName") or meta.get("shortName"),
         "price": meta.get("regularMarketPrice"),
         "change_pct": meta.get("regularMarketChangePercent"),
+        "session": session if all(session) else None,  # the one "change_pct" is about, not always that of the price
         "previous_close": meta.get("chartPreviousClose") if meta.get("range") not in ("1d",) else meta.get("previousClose"),
         "market_time": meta.get("regularMarketTime"),
         "day_high": meta.get("regularMarketDayHigh"),

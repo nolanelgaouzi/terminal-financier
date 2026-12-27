@@ -43,9 +43,15 @@ Cas de Yahoo Finance (constaté en décembre 2026) : les historiques de cours, l
 répondent, mais l'ouverture de session (`getcrumb`) est refusée (HTTP 429) ; une nouvelle demande n'est faite que
 toutes les 5 minutes. Pendant ce temps :
 - `get_quotes` (`services/market.py`) reconstruit chaque cotation depuis l'historique (`price_source: "history"`) ;
-- `previous_close` (même fichier) donne la clôture de la veille. Les barres d'une matière première passent d'un contrat à
-  l'autre un jour après le prix : la clôture n'est gardée que si elle s'accorde avec la variation que Yahoo publie dans
-  l'historique (`change_pct`). Sinon la variation du jour reste vide partout : tableaux, briefing, alertes, photos ;
+- `previous_close` (même fichier) donne la clôture de la veille, d'où vient la variation du jour. Pour un future hors de
+  la liste des matières premières (S&P 500 : `ES=F`), elle doit s'accorder avec la variation publiée par Yahoo, sinon rien
+  n'est affiché ;
+- pour les devises et les matières premières, ce calcul serait faux : clôtures prises à une autre heure (USD/CNY), ou
+  clôture d'un autre contrat. L'écran montre donc la variation que Yahoo publie dans l'historique, et le dit
+  (`change_source: "yahoo"`). `published_change` ne la garde que si l'heure du prix tombe dans la séance décrite par Yahoo
+  (`session`). Sinon elle reste vide partout (tableaux, briefing, alertes, photos, portefeuille), par exemple le week-end :
+  Yahoo est déjà passé à la séance suivante et compare le prix avec lui-même. La clôture précédente et la variation en
+  valeur sont déduites de ce pourcentage. Le Dollar Index est un indice : il garde le calcul du terminal ;
 - `refresh_price` date une fiche ancienne (`figures_as_of`) et remplace son prix si l'historique en donne un plus récent ;
 - `profile` (`services/equity.py`) renvoie une fiche partielle (`partial: true`, liste `unavailable`) ;
 - ETF, screener et calendriers Yahoo restent indisponibles.

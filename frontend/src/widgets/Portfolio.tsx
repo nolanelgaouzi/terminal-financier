@@ -8,7 +8,7 @@ import { ErrorState, Loading } from "@/components/ui/States";
 import { Tabs } from "@/components/ui/Tabs";
 import { DataTable } from "@/components/ui/DataTable";
 import { Pct } from "@/components/ui/Num";
-import { PriceHistoryNote } from "@/components/ui/SourceBadge";
+import { changeOrigin, PriceHistoryNote, YahooChangeNote } from "@/components/ui/SourceBadge";
 import { EChart, AX, TOOLTIP, PALETTE } from "@/components/charts/EChart";
 import { big, dirClass, fmt, pct, px, signed, NA } from "@/lib/format";
 import { useTerminal } from "@/state/store";
@@ -86,7 +86,7 @@ export default function Portfolio({ panel }: WidgetProps) {
                 { key: "quantity", label: "Qty", render: (r: any) => <span className="num">{fmt(r.quantity, r.quantity % 1 ? 4 : 0)}</span> },
                 { key: "avg_cost", label: "Avg cost", render: (r: any) => <span className="num">{px(r.avg_cost)}</span> },
                 { key: "price", label: "Last", render: (r: any) => <span className="num">{px(r.price)} <span className="text-mute text-2xs">{r.quote_currency}</span></span> },
-                { key: "change_pct", label: "1D", render: (r: any) => <Pct v={r.change_pct} /> },
+                { key: "change_pct", label: "1D", render: (r: any) => <span title={changeOrigin(r)}><Pct v={r.change_pct} /></span> },
                 { key: "market_value_base", label: `Value ${s.base_currency}`, render: (r: any) => <span className="num">{fmt(r.market_value_base, 0)}</span> },
                 { key: "weight", label: "Wt", render: (r: any) => <span className="num">{pct(r.weight, 1, false)}</span> },
                 { key: "unrealized_base", label: `Unreal. ${s.base_currency}`, render: (r: any) => <span className={`num ${dirClass(r.unrealized_base)}`}>{signed(r.unrealized_base, 0)}</span> },
@@ -110,6 +110,7 @@ export default function Portfolio({ panel }: WidgetProps) {
         )}
       </div>
       <PriceHistoryNote p={val.data?.provenance} />
+      <YahooChangeNote rows={v?.positions.filter((x: any) => x.open) ?? []} />
       {val.data?.errors?.length ? <div className="px-2 text-2xs text-warn border-t border-line truncate" title={val.data.errors.join("\n")}>⚠ {val.data.errors.join(" · ")}</div> : null}
     </div>
   );

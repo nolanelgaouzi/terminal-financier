@@ -42,6 +42,7 @@ export interface MonitorRow {
   delay_minutes?: number | null;
   realtime?: boolean;
   price_source?: string | null;
+  change_source?: string | null; // "yahoo" = day change published by Yahoo in its price history
   exchange?: string;
   high_52w?: number;
   low_52w?: number;

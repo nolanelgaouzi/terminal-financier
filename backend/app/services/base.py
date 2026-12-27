@@ -11,8 +11,9 @@ from app.core.context import get_cache
 from app.core.provenance import Provenance, Status, Timeliness, envelope
 
 HISTORY_NOTE = ("Yahoo refused live quotes: prices come from Yahoo's price history, at the time shown. "
-                "Yahoo does not state their delay. Day changes are computed from its daily closes: they can differ "
-                "from live ones (FX, crypto) and are missing for a future that has changed contract.")
+                "Yahoo does not state their delay. The day change of currencies and commodities is the one Yahoo "
+                "publishes with that price; it stays empty if it is missing or belongs to another session. Other day "
+                "changes are computed from the daily closes: they can differ from live ones (crypto).")
 REFRESHED_NOTE = "The price is more recent than the other figures: see its date."
 
 

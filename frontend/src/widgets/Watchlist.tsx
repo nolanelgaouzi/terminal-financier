@@ -6,11 +6,11 @@ import { useEnv } from "@/lib/hooks";
 import { useReportProv } from "@/components/shell/Panel";
 import { Loading } from "@/components/ui/States";
 import { Pct, Px } from "@/components/ui/Num";
-import { PriceHistoryNote } from "@/components/ui/SourceBadge";
+import { changeOrigin, PriceHistoryNote, YahooChangeNote } from "@/components/ui/SourceBadge";
 import { useTerminal } from "@/state/store";
 import { big, ts } from "@/lib/format";
 
-interface Q { symbol: string; name: string; price: number | null; change_pct: number | null; market_cap: number | null; currency: string; market_time: number; delay_minutes: number | null }
+interface Q { symbol: string; name: string; price: number | null; change_pct: number | null; market_cap: number | null; currency: string; market_time: number; delay_minutes: number | null; change_source?: string | null }
 const DEFAULT = ["AAPL", "MSFT", "NVDA", "MC.PA", "ASML.AS", "SAP.DE", "TTE.PA", "BTC-USD", "GC=F", "EURUSD=X"];
 
 export default function Watchlist(_: WidgetProps) {
@@ -35,11 +35,12 @@ export default function Watchlist(_: WidgetProps) {
           <table className="dt"><thead><tr><th className="l">Ticker</th><th>Last</th><th>1D</th><th>Mkt cap</th><th>Time</th><th></th></tr></thead>
             <tbody>{syms.map((s) => { const r = q.data?.data.find((x) => x.symbol === s); return (
               <tr key={s} className="clickable" onClick={() => setLink("A", s)} title={r?.name}>
-                <td className="l"><span className="sym">{s}</span></td><td><Px v={r?.price} /></td><td><Pct v={r?.change_pct} /></td><td className="num text-dim">{big(r?.market_cap, 1)}</td>
+                <td className="l"><span className="sym">{s}</span></td><td><Px v={r?.price} /></td><td title={r && changeOrigin(r)}><Pct v={r?.change_pct} /></td><td className="num text-dim">{big(r?.market_cap, 1)}</td>
                 <td className="num text-mute text-2xs">{ts(r?.market_time).slice(11)}{r?.delay_minutes ? <span className="text-warn"> d</span> : ""}</td>
                 <td><button className="icon-btn" onClick={(e) => { e.stopPropagation(); save(syms.filter((x) => x !== s)); }}>✕</button></td></tr>); })}</tbody></table>
         )}
       </div>
+      <YahooChangeNote rows={q.data?.data ?? []} />
       <PriceHistoryNote p={q.data?.provenance} />
     </div>
   );

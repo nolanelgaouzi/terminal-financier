@@ -56,7 +56,10 @@ def statements_for(name: str, row: dict, tech: dict) -> list[dict]:
         else:
             day, ytd = f"{row['change_pct']:+.2f}%", (row.get("perf") or {}).get("YTD")
             ytd = f"{ytd:+.1f}%" if ytd is not None else None
-        out.append({"kind": "fact", "text": f"{name}: {day} in the latest session" + (f", {ytd} YTD." if ytd else ".")})
+        origin = " (change published by Yahoo)" if row.get("change_source") == "yahoo" else ""
+        contracts = " across successive contracts" if row.get("kind") == "future" else ""
+        year = f", {ytd} YTD{contracts}" if ytd else ""
+        out.append({"kind": "fact", "text": f"{name}: {day} in the latest session{origin}{year}."})
     z = tech.get("zscore")
     if z is not None and abs(z) >= 2:
         out.append({"kind": "calculation", "text": f"{name}: last daily move is {z:+.1f} standard deviations vs its "
@@ -166,10 +169,12 @@ async def agenda(own: bool = True) -> dict:
 async def security(symbol: str) -> dict:
     h, _ = await market.get_history(symbol, "2y", "1d")
     change = perf.pct(h["bars"][-1]["c"], h["bars"][-2]["c"]) if len(h["bars"]) > 1 else None
-    if h.get("instrument_type") == "FUTURE":  # the last two bars can belong to two contracts
+    future, by_yahoo = h.get("instrument_type") == "FUTURE", market.yahoo_change_only(symbol, h)
+    if future or by_yahoo:  # the last two bars can belong to two contracts, or give a false change (currencies)
         change = market.quote_from_history(symbol, h)["change_pct"]
     tech = technical_profile(h["bars"], change)
-    row = {"symbol": symbol, "change_pct": change, "perf": perf.period_returns(h["bars"], h.get("price"))}
+    row = {"symbol": symbol, "change_pct": change, "perf": perf.period_returns(h["bars"], h.get("price")),
+           "change_source": "yahoo" if by_yahoo else None, "kind": "future" if future else None}
     if symbol in YIELDS and change is not None:
         row["change_bp"] = (h["bars"][-1]["c"] - h["bars"][-2]["c"]) * 100
         row["perf_bp"] = {k: perf.yield_change_bp(h["bars"][-1]["c"], v) for k, v in row["perf"].items()}

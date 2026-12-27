@@ -1,11 +1,13 @@
 """A commodity is quoted by futures contracts that follow one another. Yahoo's daily bars change contract without a word,
-one session after the price: a day change across two contracts is false, so none is shown."""
+one session after the price: a day change across two contracts is false. The one shown is the one Yahoo publishes
+with the price, when both belong to the same session (rule: test_published_change.py), or none."""
 import json
 import math
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from app.core.context import get_cache
 from app.core.http import UpstreamError
 from app.providers import yahoo
 from app.services import alerts, history, insights, market
@@ -18,14 +20,17 @@ def ts(day: str, hour: int = 18, minute: int = 44) -> int:
     return int(datetime.fromisoformat(f"{day}T{hour:02}:{minute:02}:00").replace(tzinfo=UTC).timestamp())
 
 
-def chart(symbol, closes: dict, price, day, change_pct, typ="FUTURE", before: int = 0):
-    """``before``: that many quiet sessions ahead of ``closes``, for the figures that need a long history."""
+def chart(symbol, closes: dict, price, day, change_pct, typ="FUTURE", before: int = 0, session: int = 0):
+    """``before``: that many quiet sessions ahead of ``closes``, for the figures that need a long history.
+    ``session``: 1 when Yahoo has already moved on to the session after that of the price."""
+    opened = ts(day, 5, 0) + session * 86400
     first, start = min(closes), closes[min(closes)]
     quiet = {(datetime.fromisoformat(first) - timedelta(days=i)).date().isoformat():
              start * (1 + 0.004 * math.sin(i)) for i in range(before, 0, -1)}
     return {"symbol": symbol, "name": symbol, "currency": "USD", "exchange": "NY Mercantile", "timezone": None,
             "utc_offset": -5 * 3600, "instrument_type": typ, "price": price, "market_time": ts(day),
-            "change_pct": change_pct, "previous_close": None, "day_high": None, "day_low": None,
+            "change_pct": change_pct, "session": [opened, opened + 86340], "previous_close": None,
+            "day_high": None, "day_low": None,
             "fifty_two_week_high": None, "fifty_two_week_low": None, "dividends": [],
             "bars": [{"t": ts(d, 5, 0), "o": c, "h": c, "l": c, "c": c, "v": 1, "a": c}
                      for d, c in (quiet | closes).items()]}
@@ -70,16 +75,19 @@ def answering(monkeypatch, *left_out, **changes):
 
 # --------------------------------------------------------------------------------------- the day change itself
 @pytest.mark.parametrize("case", [BEFORE, AFTER], ids=["price_changed_first", "bars_just_changed"])
-async def test_no_day_change_across_two_contracts(refused, case):
+async def test_the_day_change_never_goes_across_two_contracts(refused, case):
     refused["NG=F"] = chart(*case)
     q = (await market.get_quotes(["NG=F"]))[0]["NG=F"]
-    assert (q["price"], q["market_time"]) == (case[2], ts(case[3]))
-    assert (q["previous_close"], q["change"], q["change_pct"]) == (None, None, None)
+    assert (q["price"], q["market_time"], q["change_pct"]) == (case[2], ts(case[3]), case[4])
+    refused["NG=F"] = chart(*case, session=1)
+    get_cache().invalidate()
+    q = (await market.get_quotes(["NG=F"]))[0]["NG=F"]
+    assert (q["price"], q["previous_close"], q["change"], q["change_pct"]) == (case[2], None, None, None)
 
 
 async def test_day_change_is_kept_within_one_contract(refused):
     refused["GC=F"] = chart(*GOLD)
-    assert (await market.get_quotes(["GC=F"]))[0]["GC=F"]["change_pct"] == pytest.approx(0.7765, abs=1e-4)
+    assert (await market.get_quotes(["GC=F"]))[0]["GC=F"]["change_pct"] == 0.777
 
 
 async def test_a_future_without_any_check_has_no_day_change_a_share_keeps_it(refused):
@@ -93,6 +101,10 @@ async def test_a_future_without_any_check_has_no_day_change_a_share_keeps_it(ref
 async def test_the_table_does_not_compute_it_again(refused, case):
     refused["NG=F"] = chart(*case)
     row = next(r for r in (await market.monitor("commodities"))["data"] if r["symbol"] == "NG=F")
+    assert (row["price"], row["change_pct"]) == (case[2], case[4])
+    refused["NG=F"] = chart(*case, session=1)
+    get_cache().invalidate()
+    row = next(r for r in (await market.monitor("commodities"))["data"] if r["symbol"] == "NG=F")
     assert (row["price"], row["change"], row["change_pct"]) == (case[2], None, None)
 
 
@@ -105,7 +117,7 @@ async def test_the_table_ignores_a_long_history_read_just_before_the_change_of_c
 
     monkeypatch.setattr(yahoo, "chart", by_length)
     row = next(r for r in (await market.monitor("commodities"))["data"] if r["symbol"] == "NG=F")
-    assert (row["price"], row["change"], row["change_pct"]) == (3.125, None, None)
+    assert (row["price"], row["change_pct"]) == (3.125, -1.76)
 
 
 async def test_a_live_quote_without_change_does_not_borrow_one_for_a_commodity(refused, monkeypatch):
@@ -128,8 +140,8 @@ async def test_a_live_quote_without_change_is_not_compared_with_an_older_history
 
 # ----------------------------------------------------------------- briefing, unusual moves, alerts, snapshots, signals
 def crash(symbol="GC=F"):
-    """A false -11.8% on a calm price: it would be the most unusual move of the day."""
-    return chart(symbol, *BEFORE[1:], before=300)
+    """A false -11.8% on a calm price: it would be the most unusual move of the day. Yahoo's own is not of that day."""
+    return chart(symbol, *BEFORE[1:], before=300, session=1)
 
 
 def calm(refused, *but):
@@ -137,7 +149,8 @@ def calm(refused, *but):
         for s, _ in market.GROUPS[group]():
             if s not in but:
                 refused[s] = chart(s, {"2026-12-22": 100.0, "2026-12-23": 100.1, "2026-12-24": 100.2}, 100.2,
-                                   "2026-12-24", 0.0999, typ="FUTURE" if s.endswith("=F") else "INDEX", before=300)
+                                   "2026-12-24", 0.0999, before=300,
+                                   typ="FUTURE" if s.endswith("=F") else "CURRENCY" if s.endswith("=X") else "INDEX")
 
 
 async def test_the_briefing_and_its_unusual_moves_never_carry_it(refused):
@@ -221,7 +234,7 @@ async def test_a_snapshot_records_the_contract(refused, monkeypatch):
 
 @pytest.mark.parametrize("case", [BEFORE, AFTER], ids=["price_changed_first", "bars_just_changed"])
 async def test_the_signals_of_a_commodity_do_not_carry_it(refused, case):
-    refused["NG=F"] = chart(*case, before=300)
+    refused["NG=F"] = chart(*case, before=300, session=1)
     texts = [s["text"] for s in (await insights.security("NG=F"))["data"]["statements"]]
     assert texts and not [t for t in texts if "latest session" in t or "daily move" in t]
 
@@ -230,7 +243,7 @@ async def test_the_day_result_of_a_portfolio_is_unknown_not_zero(refused):
     pid = svc.create_portfolio("T", "USD")["id"]
     svc.add_transactions(pid, [dict(date="2026-01-05", symbol="NG=F", type="BUY", quantity=10, price=3, fees=0,
                                     currency="USD")])
-    refused["NG=F"] = chart(*BEFORE)
+    refused["NG=F"] = chart(*BEFORE, session=1)
     s = (await svc.valuation(pid))["data"]["summary"]
     assert s["market_value"] == pytest.approx(31.25) and s["day_pnl"] is None
 
@@ -239,9 +252,9 @@ async def test_a_portfolio_says_which_position_its_day_result_leaves_out(refused
     pid = svc.create_portfolio("T", "USD")["id"]
     svc.add_transactions(pid, [dict(date="2026-01-05", symbol=s, type="BUY", quantity=10, price=3, fees=0, currency="USD")
                                for s in ("NG=F", "GC=F")])
-    refused["NG=F"], refused["GC=F"] = chart(*BEFORE), chart(*GOLD)
+    refused["NG=F"], refused["GC=F"] = chart(*BEFORE, session=1), chart(*GOLD)
     env = await svc.valuation(pid)
-    assert env["data"]["summary"]["day_pnl"] == pytest.approx(281.0)
+    assert env["data"]["summary"]["day_pnl"] == pytest.approx(281.2, abs=0.05)
     assert [e for e in env["errors"] if "day change" in e] == ["NG=F: no day change - excluded from the day result"]
 
 

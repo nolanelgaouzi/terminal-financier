@@ -31,7 +31,7 @@ CHECK_EVERY = 60  # seconds: short, so that midnight and a PC that wakes up are 
 PART_TIMEOUT = 120  # seconds left to a secondary part before the snapshot is saved without it
 MACRO_COUNTRIES = ("US", "EA", "FR")
 PRICE_FIELDS = ("symbol", "name", "price", "change", "change_pct", "change_bp", "perf", "perf_bp", "unit", "currency",
-                "market_time", "price_source", "contract_code")
+                "market_time", "price_source", "change_source", "contract_code")
 EVENT_FIELDS = ("type", "time", "all_day", "country", "symbol", "title", "period", "timing", "eps_estimate", "prior",
                 "url")
 NEWS_FIELDS = ("title", "url", "source", "published")

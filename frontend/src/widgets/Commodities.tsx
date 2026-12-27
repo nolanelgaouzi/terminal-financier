@@ -4,6 +4,7 @@ import { useReportProv } from "@/components/shell/Panel";
 import { ErrorState, Loading } from "@/components/ui/States";
 import { DataTable } from "@/components/ui/DataTable";
 import { Pct, Px } from "@/components/ui/Num";
+import { changeOrigin, YahooChangeNote } from "@/components/ui/SourceBadge";
 import { Spark } from "@/components/ui/Spark";
 import { useTerminal } from "@/state/store";
 import { fmt } from "@/lib/format";
@@ -18,7 +19,7 @@ export default function Commodities(_: WidgetProps) {
   const setLink = useTerminal((st) => st.setLink);
   return (
     <div className="flex flex-col h-full">
-      <div className="px-2 py-0.5 text-2xs text-warn border-b border-line">FUTURES — continuous front-month contracts (roll at expiry). Not spot prices. Delayed per exchange rules.</div>
+      <div className="px-2 py-0.5 text-2xs text-warn border-b border-line">FUTURES — continuous front-month contracts (roll at expiry). Not spot prices. 1M, YTD and 1Y mix successive contracts. Delayed per exchange rules.</div>
       <div className="flex-1 overflow-auto">
         {q.isLoading ? <Loading /> : q.isError && !q.data ? <ErrorState error={q.error} /> : (
           <DataTable rows={q.data!.data} rowKey={(r) => r.symbol} onRow={(r) => setLink("D", r.symbol)} group={(r) => r.group as string} cols={[
@@ -26,7 +27,7 @@ export default function Commodities(_: WidgetProps) {
             { key: "venue", label: "Venue", align: "l", render: (r) => <span className="text-mute">{String(r.venue)}</span> },
             { key: "unit", label: "Unit", align: "l", render: (r) => <span className="text-mute text-2xs">{String(r.unit)}</span> },
             { key: "price", label: "Last", render: (r) => <Px v={r.price} /> },
-            { key: "change_pct", label: "1D", render: (r) => <Pct v={r.change_pct} /> },
+            { key: "change_pct", label: "1D", render: (r) => <span title={changeOrigin(r)}><Pct v={r.change_pct} /></span> },
             { key: "1M", label: "1M", value: (r) => r.perf?.["1M"], render: (r) => <Pct v={r.perf?.["1M"]} dp={1} /> },
             { key: "YTD", label: "YTD", value: (r) => r.perf?.YTD, render: (r) => <Pct v={r.perf?.YTD} dp={1} /> },
             { key: "1Y", label: "1Y", value: (r) => r.perf?.["1Y"], render: (r) => <Pct v={r.perf?.["1Y"]} dp={1} /> },
@@ -43,6 +44,7 @@ export default function Commodities(_: WidgetProps) {
           </table>
         )}
       </div>
+      <YahooChangeNote rows={q.data?.data ?? []} />
     </div>
   );
 }

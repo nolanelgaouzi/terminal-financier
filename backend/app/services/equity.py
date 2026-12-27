@@ -439,7 +439,7 @@ async def _partial_profile(data: dict, fund: dict | None, refusal: UpstreamError
     if q.get("price") is None and not (fund and fund["periods"]):
         raise refusal
     for k in ("name", "type", "exchange", "currency", "price", "change", "change_pct", "market_time", "delay_minutes",
-              "market_state", "price_source"):
+              "market_state", "price_source", "change_source"):
         data[k] = q.get(k)
     st = data["stats"]
     for k, src in (("high_52w", "high_52w"), ("low_52w", "low_52w"), ("volume", "volume"), ("sma50", "sma50"),
