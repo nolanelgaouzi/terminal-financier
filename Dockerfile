@@ -11,6 +11,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TF_HOST=0.0.0.0 TF_DATA_DIR=/da
 WORKDIR /app
 COPY backend/pyproject.toml backend/
 COPY backend/app backend/app
+RUN pip install --no-cache-dir --upgrade pip==26.3.1
 RUN pip install --no-cache-dir ./backend
 COPY --from=web /web/dist frontend/dist
 VOLUME ["/data"]
